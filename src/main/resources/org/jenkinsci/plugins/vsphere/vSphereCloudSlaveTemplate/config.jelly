@@ -24,7 +24,9 @@
             <f:entry title="${%Linked Clone}" field="linkedClone">
                 <f:checkbox/>
             </f:entry>
-            <f:validateButton title="${%Check Template}" progress="${%Testing...}" method="testCloneParameters" with="vsHost,allowUntrustedCertificate,credentialsId,masterImageName,linkedClone,useSnapshot,snapshotName,targetHost,hostSelectionCandidatesAsString"/>
+            <!-- the description finds the saved cloud, with which a standalone ESXi host is checked over SSH; the
+                 fingerprint trust is a setting of an ESXi host only (see doTestCloneParameters) -->
+            <f:validateButton title="${%Check Template}" progress="${%Testing...}" method="testCloneParameters" with="vsDescription,vsHost,allowUntrustedCertificate,credentialsId,hostKeyPolicy,masterImageName,linkedClone,useSnapshot,snapshotName,targetHost,hostSelectionCandidatesAsString"/>
 
             <f:entry title="${%Cluster}" field="cluster">
                 <f:textbox/>

@@ -22,6 +22,7 @@ import com.cloudbees.hudson.plugins.folder.AbstractFolder;
 import com.cloudbees.plugins.credentials.domains.SchemeRequirement;
 import com.vmware.vim25.OptionValue;
 import com.vmware.vim25.VirtualMachineConfigInfo;
+import com.vmware.vim25.VirtualMachineSnapshotInfo;
 import com.vmware.vim25.mo.VirtualMachine;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
@@ -37,6 +38,7 @@ import hudson.model.Node.Mode;
 import hudson.model.TaskListener;
 import hudson.model.labels.LabelAtom;
 import hudson.plugins.sshslaves.SSHLauncher;
+import hudson.slaves.Cloud;
 import hudson.slaves.CommandLauncher;
 import hudson.slaves.ComputerLauncher;
 import hudson.slaves.JNLPLauncher;
@@ -65,6 +67,7 @@ import org.jenkinsci.plugins.vsphere.builders.Messages;
 import org.jenkinsci.plugins.vsphere.builders.ReconfigureCpu;
 import org.jenkinsci.plugins.vsphere.builders.ReconfigureMemory;
 import org.jenkinsci.plugins.vsphere.builders.ReconfigureStep;
+import org.jenkinsci.plugins.vsphere.folder.FolderVSphereCloudProperty;
 import org.jenkinsci.plugins.vsphere.tools.HostLimits;
 import org.jenkinsci.plugins.vsphere.tools.HostSelectionOptions;
 import org.jenkinsci.plugins.vsphere.tools.HostWeights;
@@ -1101,12 +1104,56 @@ public class vSphereCloudSlaveTemplate implements Describable<vSphereCloudSlaveT
             return HostSelectionOptions.triStateItems();
         }
 
+        /**
+         * The cloud with this description, as it was saved (in the folder whose configuration this is, or in Jenkins),
+         * or null if there is none.
+         */
+        private static @CheckForNull vSphereCloud savedCloud(
+                @CheckForNull AbstractFolder<?> containingFolderOrNull, @CheckForNull String vsDescription) {
+            if (vsDescription == null) {
+                return null;
+            }
+            final List<vSphereCloud> clouds = new ArrayList<>();
+            if (containingFolderOrNull == null) {
+                for (Cloud cloud : Jenkins.get().clouds) {
+                    if (cloud instanceof vSphereCloud) {
+                        clouds.add((vSphereCloud) cloud);
+                    }
+                }
+            } else {
+                final FolderVSphereCloudProperty property =
+                        containingFolderOrNull.getProperties().get(FolderVSphereCloudProperty.class);
+                if (property != null && property.getVsphereClouds() != null) {
+                    clouds.addAll(property.getVsphereClouds());
+                }
+            }
+            for (vSphereCloud cloud : clouds) {
+                if (vsDescription.equals(cloud.getVsDescription())) {
+                    return cloud;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Checks the template against the hypervisor of its cloud.
+         *
+         * <p>A vCenter is connected to with what the form says (its host, credentials and certificate setting). A
+         * standalone ESXi host over SSH is connected to with the saved connection settings of the cloud, found by
+         * its description: those are more than the form can send to this button (the other hosts, the fingerprints
+         * that were trusted on their first use, which are kept with the saved settings), and the settings of both
+         * connection types can be in the form, which a button cannot tell apart. The settings of an ESXi host
+         * ({@code hostKeyPolicy}) in the form, with a host that is not a URL, and no saved ESXi cloud, mean that the
+         * cloud is to be saved first.
+         */
         @RequirePOST
         public FormValidation doTestCloneParameters(
                 @AncestorInPath AbstractFolder<?> containingFolderOrNull,
+                @QueryParameter String vsDescription,
                 @QueryParameter String vsHost,
                 @QueryParameter boolean allowUntrustedCertificate,
                 @QueryParameter String credentialsId,
+                @QueryParameter String hostKeyPolicy,
                 @QueryParameter String masterImageName,
                 @QueryParameter boolean linkedClone,
                 @QueryParameter boolean useSnapshot,
@@ -1115,8 +1162,18 @@ public class vSphereCloudSlaveTemplate implements Describable<vSphereCloudSlaveT
                 @QueryParameter String hostSelectionCandidatesAsString) {
             throwUnlessUserHasPermissionToConfigureCloud(containingFolderOrNull);
             try {
-                final VSphereConnectionConfig config =
-                        new VSphereConnectionConfig(vsHost, allowUntrustedCertificate, credentialsId);
+                final vSphereCloud saved = savedCloud(containingFolderOrNull, Util.fixEmptyAndTrim(vsDescription));
+                final VSphereConnectionConfig savedConfig = saved == null ? null : saved.getVsConnectionConfig();
+                final VSphereConnectionConfig config;
+                if (savedConfig != null
+                        && savedConfig.getBackendType() == VSphereConnectionConfig.BackendType.ESXI_SSH) {
+                    config = savedConfig;
+                } else if (Util.fixEmptyAndTrim(hostKeyPolicy) != null && vsHost != null && !vsHost.contains("://")) {
+                    return FormValidation.warning("The template of a standalone ESXi host is checked over SSH with"
+                            + " the saved connection settings of its cloud: save the cloud first, then check it.");
+                } else {
+                    config = new VSphereConnectionConfig(vsHost, allowUntrustedCertificate, credentialsId);
+                }
                 final VSphere vsphere = VSphere.connect(config);
                 try {
                     final VirtualMachine vm = vsphere.getVmByName(masterImageName);
@@ -1132,8 +1189,13 @@ public class vSphereCloudSlaveTemplate implements Describable<vSphereCloudSlaveT
                                         Messages.validation_notFound("snapshot \"" + snapshotName + "\""));
                             }
                         } else {
-                            final Object snapshot = vm.getCurrentSnapShot();
-                            if (snapshot == null) {
+                            // what the clone is made from is the current snapshot, which a VM has once it has any;
+                            // the snapshots are what both kinds of connection tell (an ESXi host does not tell which
+                            // one is the current one the way vCenter does)
+                            final VirtualMachineSnapshotInfo snapshots = vm.getSnapshot();
+                            if (snapshots == null
+                                    || snapshots.getRootSnapshotList() == null
+                                    || snapshots.getRootSnapshotList().length == 0) {
                                 return FormValidation.error("No snapshots found.");
                             }
                         }
