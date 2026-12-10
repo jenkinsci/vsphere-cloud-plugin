@@ -29,6 +29,8 @@ import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import hudson.util.FormValidation;
 import java.util.ArrayList;
 import java.util.List;
+import org.htmlunit.WebRequest;
+import org.htmlunit.WebResponse;
 import org.htmlunit.html.DomElement;
 import org.htmlunit.html.HtmlButton;
 import org.htmlunit.html.HtmlForm;
@@ -36,6 +38,7 @@ import org.htmlunit.html.HtmlInput;
 import org.htmlunit.html.HtmlPage;
 import org.htmlunit.html.HtmlRadioButtonInput;
 import org.htmlunit.html.HtmlSelect;
+import org.htmlunit.util.WebConnectionWrapper;
 import org.jenkinsci.plugins.vsphere.EsxiSshBackendConfig;
 import org.jenkinsci.plugins.vsphere.EsxiSshHost;
 import org.jenkinsci.plugins.vsphere.VCenterBackendConfig;
@@ -382,6 +385,70 @@ class ConnectionConfigFormTest {
             // without the host, the credentials are not looked up, and that is what it says
             assertThat(tested, not(containsString("Username is not specified")));
             assertThat(tested, containsString("Failed to connect"));
+        }
+    }
+
+    @Test
+    void theCheckTemplateButtonFindsTheHostAndTheCredentialsOfTheVCenter(JenkinsRule r) throws Exception {
+        addCredentials("vc-creds");
+        // a cloud with a template, which has the button
+        vSphereCloud cloud = (vSphereCloud) jenkins.model.Jenkins.XSTREAM2.fromXML(String.join(
+                "\n",
+                "<org.jenkinsci.plugins.vsphere.vSphereCloud>",
+                "  <name>A vCenter</name>",
+                "  <vsDescription>A vCenter</vsDescription>",
+                "  <vsConnectionConfig>",
+                "    <vsHost>https://127.0.0.1:1</vsHost>",
+                "    <credentialsId>vc-creds</credentialsId>",
+                "  </vsConnectionConfig>",
+                "  <templates>",
+                "    <org.jenkinsci.plugins.vsphere.vSphereCloudSlaveTemplate>",
+                "      <cloneNamePrefix>a-</cloneNamePrefix>",
+                "      <masterImageName>a-template</masterImageName>",
+                "      <useSnapshot>false</useSnapshot>",
+                "      <numberOfExecutors>1</numberOfExecutors>",
+                "      <mode>NORMAL</mode>",
+                "    </org.jenkinsci.plugins.vsphere.vSphereCloudSlaveTemplate>",
+                "  </templates>",
+                "</org.jenkinsci.plugins.vsphere.vSphereCloud>"));
+        r.jenkins.clouds.add(cloud);
+
+        try (JenkinsRule.WebClient wc = r.createWebClient()) {
+            // what the button sends, which is what it found in the form
+            final List<String> sent = new ArrayList<>();
+            wc.setWebConnection(new WebConnectionWrapper(wc.getWebConnection()) {
+                @Override
+                public WebResponse getResponse(WebRequest request) throws java.io.IOException {
+                    if (request.getUrl().getPath().endsWith("/testCloneParameters")) {
+                        sent.add(request.getRequestBody());
+                    }
+                    return super.getResponse(request);
+                }
+            });
+            HtmlPage page = wc.goTo(cloud.getUrl() + "configure");
+            // the settings of a standalone ESXi host, which has credentials too, are in the page once they were
+            // chosen, even if a vCenter is chosen again
+            HtmlSelect type = (HtmlSelect)
+                    page.getByXPath("//select[contains(@class,'dropdownList')]").get(0);
+            final int vCenter = type.getSelectedIndex();
+            type.setSelectedAttribute(type.getOptions().get(vCenter == 0 ? 1 : 0), true);
+            wc.waitForBackgroundJavaScript(2000);
+            type.setSelectedAttribute(type.getOptions().get(vCenter), true);
+            wc.waitForBackgroundJavaScript(2000);
+            // the button is in the advanced settings of the template
+            for (Object advanced : page.getByXPath("//button[contains(@class,'advanced-button')]")) {
+                if (((DomElement) advanced).isDisplayed()) {
+                    ((DomElement) advanced).click();
+                }
+            }
+            wc.waitForBackgroundJavaScript(2000);
+
+            pressed(wc, page, "testCloneParameters");
+
+            assertThat(sent.size(), is(1));
+            assertThat(sent.get(0), containsString("vsHost=https%3A%2F%2F127.0.0.1%3A1"));
+            assertThat(sent.get(0), containsString("credentialsId=vc-creds"));
+            assertThat(sent.get(0), containsString("masterImageName=a-template"));
         }
     }
 
