@@ -359,6 +359,31 @@ class ConnectionConfigFormTest {
     }
 
     @Test
+    void theTestConnectionButtonOfAVCenterFindsItsHost(JenkinsRule r) throws Exception {
+        addCredentials("vc-creds");
+        // a port where nothing listens: connecting fails, but only once the host and the credentials were found
+        VSphereConnectionConfig config = new VSphereConnectionConfig("https://127.0.0.1:1", false, "vc-creds");
+        vSphereCloud cloud = new vSphereCloud(config, "A vCenter", 0, 0, false, java.util.List.of());
+        r.jenkins.clouds.add(cloud);
+
+        try (JenkinsRule.WebClient wc = r.createWebClient()) {
+            HtmlPage page = wc.goTo(cloud.getUrl() + "configure");
+            // the button of the vCenter section (that of the ESXi section, which is not chosen, has no such field)
+            final DomElement button =
+                    (DomElement) page.getByXPath("//button[@data-validate-button-method='testConnection'"
+                                    + " and contains(@data-validate-button-with,'allowUntrustedCertificate')]")
+                            .get(0);
+            button.click();
+            wc.waitForBackgroundJavaScript(10_000);
+            final String tested = button.getParentNode().asNormalizedText();
+
+            // without the host, the credentials are not looked up, and that is what it says
+            assertThat(tested, not(containsString("Username is not specified")));
+            assertThat(tested, containsString("Failed to connect"));
+        }
+    }
+
+    @Test
     void theFormOfAVCenterKeepsItsSettings(JenkinsRule r) throws Exception {
         VSphereConnectionConfig config = new VSphereConnectionConfig("https://vc.example.com", false, null);
         vSphereCloud cloud = new vSphereCloud(config, "A vCenter", 0, 0, false, java.util.List.of());
