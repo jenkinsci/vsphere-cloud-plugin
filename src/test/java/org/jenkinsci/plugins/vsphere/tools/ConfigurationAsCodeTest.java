@@ -4,6 +4,7 @@ import static io.jenkins.plugins.casc.misc.Util.getJenkinsRoot;
 import static io.jenkins.plugins.casc.misc.Util.toStringFromYamlFile;
 import static io.jenkins.plugins.casc.misc.Util.toYamlString;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.notNullValue;
@@ -23,6 +24,9 @@ import io.jenkins.plugins.casc.model.CNode;
 import java.util.List;
 import java.util.Set;
 import org.jenkinsci.plugins.vsphere.RunOnceCloudRetentionStrategy;
+import org.jenkinsci.plugins.vsphere.VCenterBackendConfig;
+import org.jenkinsci.plugins.vsphere.VSphereConnectionConfig;
+import org.jenkinsci.plugins.vsphere.VSphereConnectionConfig.BackendType;
 import org.jenkinsci.plugins.vsphere.VSphereGuestInfoProperty;
 import org.jenkinsci.plugins.vsphere.vSphereCloud;
 import org.jenkinsci.plugins.vsphere.vSphereCloudSlaveTemplate;
@@ -55,6 +59,49 @@ class ConfigurationAsCodeTest {
     @ConfiguredWithCode("configuration-as-code-legacy.yml")
     void should_support_legacy_configuration_export(JenkinsConfiguredWithCodeRule r) throws Exception {
         validateCasCExport();
+    }
+
+    @Test
+    @ConfiguredWithCode("configuration-as-code-old-connection-layout.yml")
+    void the_flat_connection_settings_of_before_are_imported_as_those_of_vcenter(JenkinsConfiguredWithCodeRule r) {
+        vSphereCloud cloud = (vSphereCloud) r.jenkins.clouds.get(0);
+        VSphereConnectionConfig config = cloud.getVsConnectionConfig();
+
+        assertThat(config.getVsHost(), is("https://company-vsphere"));
+        assertThat(config.getBackendType(), is(BackendType.VCENTER));
+        VCenterBackendConfig vcenter = config.getVCenter();
+        assertThat(vcenter.getCredentialsId(), is("vsphere-creds"));
+        assertThat(vcenter.getAllowUntrustedCertificate(), is(true));
+        assertThat(vcenter.getHttpClientClassName(), is("WSClient"));
+        assertThat(cloud.getTemplates().get(0).getMasterImageName(), is("linux-template"));
+    }
+
+    @Test
+    @ConfiguredWithCode("configuration-as-code-old-connection-layout.yml")
+    void the_flat_connection_settings_of_before_are_exported_in_the_vcenter_group(JenkinsConfiguredWithCodeRule r)
+            throws Exception {
+        ConfigurationContext context = new ConfigurationContext(ConfiguratorRegistry.get());
+        String exported = toYamlString(getJenkinsRoot(context).get("clouds"));
+
+        assertThat(exported, containsString("backend:\n        vCenter:\n"));
+        assertThat(exported, containsString("credentialsId: \"vsphere-creds\""));
+        assertThat(exported, containsString("allowUntrustedCertificate: true"));
+        // once only, in the group, and not flat next to the host
+        assertThat(exported.split("credentialsId:", -1).length - 1, is(1));
+        assertThat(exported.split("allowUntrustedCertificate:", -1).length - 1, is(1));
+    }
+
+    @Test
+    @ConfiguredWithCode("configuration-as-code-old-connection-layout.yml")
+    void what_was_imported_in_the_flat_layout_is_saved_and_loaded_in_the_new_one(JenkinsConfiguredWithCodeRule r)
+            throws Exception {
+        r.jenkins.save();
+        r.jenkins.reload();
+
+        VCenterBackendConfig vcenter =
+                ((vSphereCloud) r.jenkins.clouds.get(0)).getVsConnectionConfig().getVCenter();
+        assertThat(vcenter.getCredentialsId(), is("vsphere-creds"));
+        assertThat(vcenter.getAllowUntrustedCertificate(), is(true));
     }
 
     @Test
