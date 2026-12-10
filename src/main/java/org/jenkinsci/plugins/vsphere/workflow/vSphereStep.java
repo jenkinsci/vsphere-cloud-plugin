@@ -28,8 +28,11 @@ import org.kohsuke.stapler.DataBoundSetter;
  */
 public class vSphereStep extends AbstractStepImpl {
 
-    /** What {@code DescriptorImpl} was called when this class was in {@code org.jenkinsci.plugins.workflow}. */
-    static final String OLD_DESCRIPTOR_ID = "org.jenkinsci.plugins.workflow.vSphereStep$DescriptorImpl";
+    /**
+     * The id of {@code DescriptorImpl} when this class was in {@code org.jenkinsci.plugins.workflow}: by default the id
+     * of a descriptor is the name of the class that it describes (its outer class here), not its own.
+     */
+    static final String OLD_DESCRIPTOR_ID = "org.jenkinsci.plugins.workflow.vSphereStep";
 
     private String serverName;
 

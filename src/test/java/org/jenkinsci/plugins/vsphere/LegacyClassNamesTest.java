@@ -58,11 +58,14 @@ class LegacyClassNamesTest {
 
     @Test
     void theStepIsFoundByTheIdThatPipelineStoredInTheNodesOfOldBuilds(JenkinsRule r) {
-        final String id = "org.jenkinsci.plugins.workflow.vSphereStep$DescriptorImpl";
+        // A descriptor that does not say which class it describes is of its outer class, whose name is its id: that
+        // is what the old DescriptorImpl (in org.jenkinsci.plugins.workflow) had, and Pipeline stored
+        final String id = "org.jenkinsci.plugins.workflow.vSphereStep";
 
         final StepDescriptor descriptor = StepDescriptor.byFunctionName("vSphere");
 
         assertThat(descriptor instanceof vSphereStep.DescriptorImpl, is(true));
+        assertThat(descriptor.clazz, is((Object) vSphereStep.class));
         assertThat(descriptor.getId(), is(id));
         assertThat(Jenkins.get().getDescriptor(id), is((Object) descriptor));
         assertThat(StepDescriptor.all().stream().anyMatch(d -> id.equals(d.getId())), is(true));
