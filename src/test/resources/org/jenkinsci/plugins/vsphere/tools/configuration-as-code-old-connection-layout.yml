@@ -1,0 +1,15 @@
+# The layout of the connection configuration that was written and exported before its settings were grouped by
+# the way of connecting (vCenter, or a standalone ESXi host over SSH): they are flat, next to the host.
+jenkins:
+  clouds:
+    - vSphere:
+        vsDescription: "Company vSphere"
+        vsConnectionConfig:
+          vsHost: "https://company-vsphere"
+          allowUntrustedCertificate: true
+          credentialsId: "vsphere-creds"
+          httpClientClassName: "WSClient"
+        templates:
+          - cloneNamePrefix: "linux-"
+            masterImageName: "linux-template"
+            labelString: "linux"
