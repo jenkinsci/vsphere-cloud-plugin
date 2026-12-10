@@ -24,6 +24,7 @@ import com.cloudbees.plugins.credentials.common.StandardCredentials;
 import com.cloudbees.plugins.credentials.common.StandardListBoxModel;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.Extension;
+import hudson.RelativePath;
 import hudson.Util;
 import hudson.model.Descriptor;
 import hudson.model.Item;
@@ -140,10 +141,12 @@ public class VCenterBackendConfig extends VSphereBackendConfig {
             return FormValidation.ok();
         }
 
+        // The host ("vsHost") is a setting of the connection configuration that these settings are a section of, so
+        // the form finds it one level up (which @RelativePath says); the buttons find it by its plain name instead.
         @RequirePOST
         public ListBoxModel doFillCredentialsIdItems(
                 @AncestorInPath AbstractFolder<?> containingFolderOrNull,
-                @QueryParameter String vsHost,
+                @RelativePath("..") @QueryParameter String vsHost,
                 @QueryParameter String credentialsId) {
             throwUnlessUserHasPermissionToConfigureCloud(containingFolderOrNull);
             final StandardListBoxModel result = new StandardListBoxModel();
@@ -171,7 +174,7 @@ public class VCenterBackendConfig extends VSphereBackendConfig {
         @RequirePOST
         public FormValidation doCheckCredentialsId(
                 @AncestorInPath AbstractFolder<?> containingFolderOrNull,
-                @QueryParameter String vsHost,
+                @RelativePath("..") @QueryParameter String vsHost,
                 @QueryParameter String value) {
             throwUnlessUserHasPermissionToConfigureCloud(containingFolderOrNull);
 

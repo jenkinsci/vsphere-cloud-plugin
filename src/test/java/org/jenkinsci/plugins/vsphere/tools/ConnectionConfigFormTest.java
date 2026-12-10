@@ -23,6 +23,8 @@ import static org.hamcrest.Matchers.nullValue;
 
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
+import com.cloudbees.plugins.credentials.domains.Domain;
+import com.cloudbees.plugins.credentials.domains.HostnameSpecification;
 import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import hudson.util.FormValidation;
 import java.util.ArrayList;
@@ -380,6 +382,65 @@ class ConnectionConfigFormTest {
             // without the host, the credentials are not looked up, and that is what it says
             assertThat(tested, not(containsString("Username is not specified")));
             assertThat(tested, containsString("Failed to connect"));
+        }
+    }
+
+    /** Credentials that are only for another host than that of the cloud: they are not offered for it. */
+    private static void addCredentialsOfAnotherHost() throws Exception {
+        SystemCredentialsProvider.getInstance()
+                .getDomainCredentialsMap()
+                .put(
+                        new Domain(
+                                "elsewhere",
+                                null,
+                                java.util.List.of(new HostnameSpecification("elsewhere.example.com", null))),
+                        new ArrayList<>(java.util.List.of(new UsernamePasswordCredentialsImpl(
+                                CredentialsScope.GLOBAL, "elsewhere-creds", "another host", "root", "secret"))));
+    }
+
+    private static String credentialsOffered(HtmlPage page) {
+        return ((HtmlSelect)
+                        page.getByXPath("//select[@name='_.credentialsId']").get(0))
+                .getOptions().stream()
+                        .map(o -> o.getValueAttribute())
+                        .collect(java.util.stream.Collectors.joining(","));
+    }
+
+    @Test
+    void theCredentialsOfAVCenterAreCheckedAndOfferedForItsHost(JenkinsRule r) throws Exception {
+        addCredentials("vc-creds");
+        addCredentialsOfAnotherHost();
+        VSphereConnectionConfig config = new VSphereConnectionConfig("https://vc.example.com", false, "vc-creds");
+        vSphereCloud cloud = new vSphereCloud(config, "A vCenter", 0, 0, false, java.util.List.of());
+        r.jenkins.clouds.add(cloud);
+
+        try (JenkinsRule.WebClient wc = r.createWebClient()) {
+            HtmlPage page = wc.goTo(cloud.getUrl() + "configure");
+            wc.waitForBackgroundJavaScript(5000);
+
+            // the host is found from inside the section of the connection type, as it was before there were sections
+            assertThat(page.asNormalizedText(), not(containsString("Host is not set")));
+            assertThat(credentialsOffered(page), containsString("vc-creds"));
+            assertThat(credentialsOffered(page), not(containsString("elsewhere-creds")));
+        }
+    }
+
+    @Test
+    void theCredentialsOfAnEsxiHostAreOfferedForItsHost(JenkinsRule r) throws Exception {
+        addCredentials("esxi-creds");
+        addCredentialsOfAnotherHost();
+        EsxiSshBackendConfig esxi = new EsxiSshBackendConfig("esxi-creds");
+        VSphereConnectionConfig config = new VSphereConnectionConfig("esxi.example.com");
+        config.setBackend(esxi);
+        vSphereCloud cloud = new vSphereCloud(config, "An ESXi host", 0, 0, false, java.util.List.of());
+        r.jenkins.clouds.add(cloud);
+
+        try (JenkinsRule.WebClient wc = r.createWebClient()) {
+            HtmlPage page = wc.goTo(cloud.getUrl() + "configure");
+            wc.waitForBackgroundJavaScript(5000);
+
+            assertThat(credentialsOffered(page), containsString("esxi-creds"));
+            assertThat(credentialsOffered(page), not(containsString("elsewhere-creds")));
         }
     }
 
