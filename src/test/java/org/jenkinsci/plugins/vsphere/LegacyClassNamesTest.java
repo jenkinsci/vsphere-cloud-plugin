@@ -15,6 +15,7 @@
 package org.jenkinsci.plugins.vsphere;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
@@ -65,8 +66,22 @@ class LegacyClassNamesTest {
         assertThat(descriptor.getId(), is(id));
         assertThat(Jenkins.get().getDescriptor(id), is((Object) descriptor));
         assertThat(StepDescriptor.all().stream().anyMatch(d -> id.equals(d.getId())), is(true));
-        // and the address that the page of a job uses for its form checks leads to it too
-        assertThat(Jenkins.get().getDescriptorByName(descriptor.getDescriptorUrl()), is((Object) descriptor));
+    }
+
+    @Test
+    void theFormOfTheStepReachesItsDescriptor(JenkinsRule r) throws Exception {
+        r.jenkins.clouds.add(new vSphereCloud(null, "a cloud", 0, 0, false, null));
+        final StepDescriptor descriptor = StepDescriptor.byFunctionName("vSphere");
+
+        // the address that the forms of the step (as in the Snippet Generator) fill and check their fields at
+        assertThat(descriptor.getDescriptorUrl(), is("descriptorByName/" + descriptor.getId()));
+        try (JenkinsRule.WebClient wc = r.createWebClient()) {
+            final String items = wc.goTo(descriptor.getDescriptorUrl() + "/fillServerNameItems", "application/json")
+                    .getWebResponse()
+                    .getContentAsString();
+
+            assertThat(items, containsString("a cloud"));
+        }
     }
 
     @Test

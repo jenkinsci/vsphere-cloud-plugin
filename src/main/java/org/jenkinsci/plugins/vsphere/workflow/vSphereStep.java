@@ -73,12 +73,6 @@ public class vSphereStep extends AbstractStepImpl {
             return OLD_DESCRIPTOR_ID;
         }
 
-        /** The address of the descriptor (of its form checks and fills) is told by the same id, which it is looked up by. */
-        @Override
-        public String getDescriptorUrl() {
-            return OLD_DESCRIPTOR_ID;
-        }
-
         @Override
         public String getFunctionName() {
             return "vSphere";
