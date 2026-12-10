@@ -15,6 +15,7 @@ import com.vmware.vim25.VirtualNVMEController;
 import com.vmware.vim25.VirtualPCIController;
 import com.vmware.vim25.VirtualSATAController;
 import com.vmware.vim25.VirtualSCSIController;
+import hudson.util.XStream2;
 import java.util.HashMap;
 import java.util.Map;
 import org.jenkinsci.plugins.vsphere.tools.VSphereException;
@@ -309,6 +310,31 @@ class ReconfigureDiskTest {
         assertThat(step.getDiskBus(), is(ReconfigureDisk.DiskBus.NVME));
         step.setDiskBus(null);
         assertThat(step.getDiskBus(), is(ReconfigureDisk.DiskBus.SCSI));
+    }
+
+    @Test
+    void aStepSavedBeforeTheBusExistedIsLoadedWithScsi() {
+        // as a job or a cloud template of the 5.x plugin has it in its config.xml: no diskBus (nor deviceAction)
+        final Object loaded = new XStream2()
+                .fromXML("<org.jenkinsci.plugins.vsphere.builders.ReconfigureDisk>"
+                        + "<diskSize>10</diskSize><datastore>ds1</datastore>"
+                        + "</org.jenkinsci.plugins.vsphere.builders.ReconfigureDisk>");
+
+        final ReconfigureDisk step = (ReconfigureDisk) loaded;
+        assertThat(step.getDiskBus(), is(ReconfigureDisk.DiskBus.SCSI));
+        assertThat(step.getDeviceAction(), is(ReconfigureStep.DeviceAction.ADD));
+        assertThat(step.getDiskSize(), is("10"));
+    }
+
+    @Test
+    void aSavedBusIsKeptWhenLoaded() throws Exception {
+        final ReconfigureDisk step = newStep();
+        step.setDiskBus(ReconfigureDisk.DiskBus.SATA);
+        final XStream2 xstream = new XStream2();
+
+        final ReconfigureDisk loaded = (ReconfigureDisk) xstream.fromXML(xstream.toXML(step));
+
+        assertThat(loaded.getDiskBus(), is(ReconfigureDisk.DiskBus.SATA));
     }
 
     @Test

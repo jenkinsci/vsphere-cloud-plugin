@@ -117,6 +117,20 @@ public class ReconfigureDisk extends ReconfigureStep {
         this.datastore = datastore;
     }
 
+    /**
+     * XStream does not run field initializers, so a step saved before a field existed (such as {@code diskBus},
+     * in the job or cloud template configurations of older versions) has it null when loaded: it gets its default.
+     */
+    protected Object readResolve() {
+        if (deviceAction == null) {
+            deviceAction = DeviceAction.ADD;
+        }
+        if (diskBus == null) {
+            diskBus = DiskBus.SCSI;
+        }
+        return this;
+    }
+
     public String getDiskSize() {
         return diskSize;
     }
