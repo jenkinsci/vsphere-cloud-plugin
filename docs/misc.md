@@ -99,8 +99,12 @@ of the plugin numbered v6.x, they are now in `org.jenkinsci.plugins.vsphere`, wi
 **What does not**
 * **Pipeline builds that are in the middle of a `vSphere` step** when Jenkins is restarted for the upgrade: the
   step was saved under its old class name, which is gone, so the build cannot resume. Wait for them to end
-  first. Builds that have ended are not affected: Pipeline finds the step in their nodes by the id of its
-  descriptor (`org.jenkinsci.plugins.workflow.vSphereStep`, the old name of the step's class), which was kept as it was.
+  first.
+* **Builds that ran a `vSphere` step before the upgrade** keep their logs and results, but Pipeline no longer
+  finds the step in their nodes, which have it by the id of its descriptor, that is the old name of its class
+  (`org.jenkinsci.plugins.workflow.vSphereStep`); so views of those builds (as "Pipeline Steps") show that
+  id where they showed the name of the step. The id is not kept as an alias, so that every name of the plugin
+  is under `org.jenkinsci.plugins.vsphere`; builds that run after the upgrade have the new one.
 * **Downgrading the plugin** after Jenkins has saved its configuration with the new names: the older plugin
   does not know them, and Jenkins will complain about, and skip, the clouds and agents that have them.
   Keep a backup of `$JENKINS_HOME` (`config.xml`, `nodes/`, folders) from before the upgrade.

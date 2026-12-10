@@ -28,12 +28,6 @@ import org.kohsuke.stapler.DataBoundSetter;
  */
 public class vSphereStep extends AbstractStepImpl {
 
-    /**
-     * The id of {@code DescriptorImpl} when this class was in {@code org.jenkinsci.plugins.workflow}: by default the id
-     * of a descriptor is the name of the class that it describes (its outer class here), not its own.
-     */
-    static final String OLD_DESCRIPTOR_ID = "org.jenkinsci.plugins.workflow.vSphereStep";
-
     private String serverName;
 
     private VSphereBuildStep buildStep;
@@ -64,16 +58,6 @@ public class vSphereStep extends AbstractStepImpl {
 
         public DescriptorImpl() {
             super(vSphereExecution.class);
-        }
-
-        /**
-         * Pipeline keeps this in each node of the builds that ran the step, to find the descriptor again; so it stays
-         * what it was when the class was in another package, for those builds to still show it as a step of this
-         * plugin.
-         */
-        @Override
-        public String getId() {
-            return OLD_DESCRIPTOR_ID;
         }
 
         @Override

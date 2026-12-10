@@ -18,6 +18,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 
 import hudson.model.Items;
@@ -57,10 +58,10 @@ class LegacyClassNamesTest {
     }
 
     @Test
-    void theStepIsFoundByTheIdThatPipelineStoredInTheNodesOfOldBuilds(JenkinsRule r) {
-        // A descriptor that does not say which class it describes is of its outer class, whose name is its id: that
-        // is what the old DescriptorImpl (in org.jenkinsci.plugins.workflow) had, and Pipeline stored
-        final String id = "org.jenkinsci.plugins.workflow.vSphereStep";
+    void theIdOfTheStepIsItsNewName(JenkinsRule r) {
+        // what Pipeline keeps in the nodes of the builds that run the step from now on; those of older builds have
+        // the old name of the class, which is not kept (see docs/misc.md)
+        final String id = "org.jenkinsci.plugins.vsphere.workflow.vSphereStep";
 
         final StepDescriptor descriptor = StepDescriptor.byFunctionName("vSphere");
 
@@ -69,6 +70,7 @@ class LegacyClassNamesTest {
         assertThat(descriptor.getId(), is(id));
         assertThat(Jenkins.get().getDescriptor(id), is((Object) descriptor));
         assertThat(StepDescriptor.all().stream().anyMatch(d -> id.equals(d.getId())), is(true));
+        assertThat(Jenkins.get().getDescriptor("org.jenkinsci.plugins.workflow.vSphereStep"), is(nullValue()));
     }
 
     @Test
